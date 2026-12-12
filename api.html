@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <!-- スマホアプリ（PWA・ネイティブWebView）用メタタグ -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="3言語翻訳">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#4f46e5">
+    <link id="manifest-link" rel="manifest" href="">
+    <title>多言語一括翻訳アプリ - 日・英・タガログ・葡</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans JP -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            background-color: #f1f5f9;
+            color: #0f172a;
+            overscroll-behavior-y: none;
+            padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+            -webkit-tap-highlight-color: transparent;
+        }
+        ::-webkit-scrollbar {
+            width: 4px;
+            height: 4px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        .safe-top {
+            padding-top: env(safe-area-inset-top);
+        }
+        .safe-bottom {
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        @keyframes ripple {
+            0% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.4); }
+            70% { box-shadow: 0 0 0 14px rgba(225, 29, 72, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0); }
+        }
+        .mic-recording {
+            animation: ripple 1.5s infinite;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between selection:bg-indigo-100 selection:text-indigo-900">
+
+    <!-- トースト通知 -->
+    <div id="toast-container" class="fixed bottom-24 left-4 right-4 sm:left-auto sm:right-6 z-50 flex flex-col items-center sm:items-end gap-2 pointer-events-none"></div>
+
+    <!-- APIキー設定モーダル（ネイティブアプリ・外部サーバー用） -->
+    <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-4 transition-opacity">
+        <div class="bg-white w-full max-w-md rounded-3xl p-6 shadow-2xl transform transition-all">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-2xl bg-slate-800 flex items-center justify-center text-white shadow-md">
+                        <i class="fa-solid fa-key text-lg"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-slate-800 text-base">アプリ設定（APIキー）</h3>
+                        <p class="text-xs text-slate-500">スマホ実機で翻訳を動かすための設定</p>
+                    </div>
+                </div>
+                <button onclick="toggleSettingsModal(false)" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            
+            <div class="space-y-3 text-sm text-slate-600 bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                <label for="api-key-input" class="block font-bold text-slate-700 text-xs">
+                    Gemini API キー
+                </label>
+                <input 
+                    type="password" 
+                    id="api-key-input" 
+                    placeholder="AIzaSy..." 
+                    class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                <p class="text-[11px] text-slate-500 leading-relaxed">
+                    ※ Google AI Studio で取得した無料のGemini APIキーを入力すると、スマホアプリ単体で翻訳が動作します。キーはこの端末内（localStorage）にのみ保存されます。
+                </p>
+            </div>
+
+            <div class="mt-5 flex items-center gap-2.5">
+                <button onclick="clearApiKey()" class="py-3 px-4 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold rounded-xl text-xs transition">
+                    削除
+                </button>
+                <button onclick="saveApiKey()" class="flex-1 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-sm transition">
+                    保存する
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ヘッダー（アプリ風トップバー） -->
+    <header class="bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 safe-top">
+        <div class="max-w-5xl mx-auto px-4 h-14 sm:h-16 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-blue-500 flex items-center justify-center text-white shadow-sm">
+                    <i class="fa-solid fa-language text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold text-slate-800 tracking-tight leading-tight">3言語一括翻訳</h1>
+                    <p class="text-[10px] sm:text-xs text-slate-500">日 ➔ 英・タガログ・葡</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-2">
+                <!-- ニュアンス（トーン）選択 -->
+                <div class="relative">
+                    <select id="tone-select" class="appearance-none bg-slate-100 active:bg-slate-200 text-slate-700 text-xs font-semibold py-2 pl-2.5 pr-7 rounded-xl border border-slate-200/80 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition cursor-pointer">
+                        <option value="natural">標準</option>
+                        <option value="polite">丁寧・仕事</option>
+                        <option value="casual">カジュアル</option>
+                    </select>
+                    <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-slate-500">
+                        <i class="fa-solid fa-chevron-down text-[10px]"></i>
+                    </div>
+                </div>
+
+                <!-- APIキー設定ボタン -->
+                <button onclick="toggleSettingsModal(true)" title="APIキー設定" class="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 flex items-center justify-center transition relative">
+                    <i class="fa-solid fa-gear text-sm"></i>
+                    <span id="api-status-dot" class="hidden absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500"></span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- メインコンテンツ -->
+    <main class="flex-grow max-w-5xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6">
+        
+        <!-- ビュー1: 翻訳画面（メインタブ） -->
+        <div id="view-translate" class="space-y-4 sm:space-y-6">
+            
+            <!-- 入力カード（日本語） -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200/90 p-3.5 sm:p-5 transition-all focus-within:ring-2 focus-within:ring-indigo-500/20 focus-within:border-indigo-400">
+                <div class="flex items-center justify-between mb-2">
+                    <div class="flex items-center gap-2">
+                        <span class="text-lg">🇯🇵</span>
+                        <span class="font-bold text-slate-700 text-sm">日本語</span>
+                        <span id="char-count" class="text-[11px] text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">0文字</span>
+                    </div>
+                    <div class="flex items-center gap-1">
+                        <button id="paste-btn" type="button" title="クリップボードから貼り付け" class="px-2.5 py-1.5 text-slate-500 hover:text-indigo-600 active:bg-indigo-50 rounded-lg transition text-xs font-medium flex items-center gap-1">
+                            <i class="fa-regular fa-paste"></i>
+                            <span>貼付</span>
+                        </button>
+                        <button id="clear-btn" type="button" title="テキストを消去" class="w-8 h-8 flex items-center justify-center text-slate-400 hover:text-rose-600 active:bg-rose-50 rounded-lg transition">
+                            <i class="fa-solid fa-xmark text-base"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <textarea 
+                    id="source-text" 
+                    rows="3" 
+                    class="w-full resize-none border-0 bg-transparent text-slate-800 placeholder-slate-400 focus:ring-0 focus:outline-none text-base leading-relaxed"
+                    placeholder="翻訳したい日本語を入力、または下のマイクボタンで話しかけてください..."
+                ></textarea>
+
+                <!-- スマホで横スクロールできるクイックフレーズ -->
+                <div class="mt-2 pt-2.5 border-t border-slate-100 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                    <span class="text-[11px] text-slate-400 shrink-0"><i class="fa-regular fa-lightbulb"></i> 例文:</span>
+                    <button type="button" class="sample-btn shrink-0 text-xs bg-slate-100 active:bg-indigo-100 text-slate-600 px-3 py-1.5 rounded-full transition">
+                        こんにちは、お元気ですか？
+                    </button>
+                    <button type="button" class="sample-btn shrink-0 text-xs bg-slate-100 active:bg-indigo-100 text-slate-600 px-3 py-1.5 rounded-full transition">
+                        いつもありがとうございます。
+                    </button>
+                    <button type="button" class="sample-btn shrink-0 text-xs bg-slate-100 active:bg-indigo-100 text-slate-600 px-3 py-1.5 rounded-full transition">
+                        これをください。いくらですか？
+                    </button>
+                    <button type="button" class="sample-btn shrink-0 text-xs bg-slate-100 active:bg-indigo-100 text-slate-600 px-3 py-1.5 rounded-full transition">
+                        少し待ってください。
+                    </button>
+                </div>
+
+                <!-- アクションボタン行 -->
+                <div class="mt-3 flex items-center gap-2.5">
+                    <button 
+                        id="mic-btn" 
+                        type="button" 
+                        class="w-12 h-12 shrink-0 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 flex items-center justify-center transition shadow-xs"
+                        title="音声で入力"
+                    >
+                        <i class="fa-solid fa-microphone text-lg"></i>
+                    </button>
+
+                    <button 
+                        id="translate-btn" 
+                        type="button"
+                        class="flex-grow h-12 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold rounded-xl shadow-sm transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                        <i class="fa-solid fa-wand-magic-sparkles"></i>
+                        <span>3言語に一括翻訳</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- スマホ用 言語フィルタータブ -->
+            <div class="flex sm:hidden items-center gap-1.5 bg-slate-200/70 p-1 rounded-xl">
+                <button type="button" onclick="filterLanguage('all')" id="tab-lang-all" class="flex-1 py-1.5 text-xs font-bold rounded-lg bg-white text-indigo-600 shadow-xs transition">
+                    すべて (3言語)
+                </button>
+                <button type="button" onclick="filterLanguage('en')" id="tab-lang-en" class="flex-1 py-1.5 text-xs font-medium rounded-lg text-slate-600 transition">
+                    🇺🇸 英語
+                </button>
+                <button type="button" onclick="filterLanguage('tl')" id="tab-lang-tl" class="flex-1 py-1.5 text-xs font-medium rounded-lg text-slate-600 transition">
+                    🇵🇭 タガログ
+                </button>
+                <button type="button" onclick="filterLanguage('pt')" id="tab-lang-pt" class="flex-1 py-1.5 text-xs font-medium rounded-lg text-slate-600 transition">
+                    🇧🇷 葡語
+                </button>
+            </div>
+
+            <!-- 翻訳結果エリア -->
+            <section class="grid grid-cols-1 lg:grid-cols-3 gap-3.5 sm:gap-5">
+                
+                <!-- 1. 英語カード -->
+                <div id="card-en" class="lang-card bg-white rounded-2xl shadow-sm border border-slate-200/90 flex flex-col justify-between overflow-hidden">
+                    <div>
+                        <div class="bg-blue-50/80 border-b border-blue-100 px-4 py-2.5 flex items-center justify-between">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xl">🇺🇸</span>
+                                <div>
+                                    <h2 class="font-bold text-slate-800 text-sm leading-none">英語</h2>
+                                    <p class="text-[10px] text-slate-500 font-medium mt-0.5">English</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-1">
+                                <button onclick="openFullscreenCard('en')" title="相手に見せる（拡大表示）" class="w-9 h-9 flex items-center justify-center text-slate-500 hover:text-blue-600 active:bg-blue-100 rounded-xl transition">
+                                    <i class="fa-solid fa-expand text-sm"></i>
+                                </button>
+                                <button onclick="speakText('en')" title="音声を読み上げ" class="w-9 h-9 flex items-center justify-center text-slate-500 hover:text-blue-600 active:bg-blue-100 rounded-xl transition">
+                                    <i class="fa-solid fa-volume-high text-sm"></i>
+                                </button>
+                                <button onclick="copyText('en')" title="コピー" class="w-9 h-9 flex items-center justify-center text-slate-500 hover:text-blue-600 active:bg-blue-100 rounded-xl transition">
+                                    <i class="fa-regular fa-copy text-sm"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="p-4 min-h-[100px] sm:min-h-[130px] relative">
+                            <div id="loading-en" class="hidden absolute inset-0 bg-white/85 backdrop-blur-[1px] flex items-center justify-center">
+                                <div class="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
+                            </div>
+                            <p id="result-en" class="text-slate-400 text-base sm:text-lg leading-relaxed whitespace-pre-wrap">ここに英語の翻訳結果が表示されます。</p>
+                        </div>
+                    </div>
+                    <div id="note-box-en" class="hidden bg-slate-50 px-4 py-2 border-t border-slate-100 text-xs text-slate-500">
+                        <span class="font-semibold text-slate-600">💡</span> <span id="note-en"></span>
+                    </div>
+                </div>
+
+                <!-- 2. タガログ語カード -->
+                <div id="card-tl" class="lang-card bg-white rounded-2xl shadow-sm border border-slate-200/90 flex flex-col justify-between overflow-hidden">
+                    <div>
+                        <div class="bg-amber-50/80 border-b border-amber-100 px-4 py-2.5 flex items-center justify-between">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xl">🇵🇭</span>
+                                <div>
+                                    <h2 class="font-bold text-slate-800 text-sm leading-none">タガログ語</h2>
+                                    <p class="text-[10px] text-slate-500 font-medium mt-0.5">Tagalog / Filipino</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-1">
+                                <button onclick="openFullscreenCard('tl')" title="相手に見せる（拡大表示）" class="w-9 h-9 flex items-center justify-center text-slate-500 hover:text-amber-600 active:bg-amber-100 rounded-xl transition">
+                                    <i class="fa-solid fa-expand text-sm"></i>
+                                </button>
+                                <button onclick="speakText('tl')" title="音声を読み上げ" class="w-9 h-9 flex items-center justify-center text-slate-500 hover:text-amber-600 active:bg-amber-100 rounded-xl transition">
+                                    <i class="fa-solid fa-volume-high text-sm"></i>
+                                </button>
+                                <button onclick="copyText('tl')" title="コピー" class="w-9 h-9 flex items-center justify-center text-slate-500 hover:text-amber-600 active:bg-amber-100 rounded-xl transition">
+                                    <i class="fa-regular fa-copy text-sm"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="p-4 min-h-[100px] sm:min-h-[130px] relative">
+                            <div id="loading-tl" class="hidden absolute inset-0 bg-white/85 backdrop-blur-[1px] flex items-center justify-center">
+                                <div class="animate-spin rounded-full h-6 w-6 border-b-2 border-amber-500"></div>
+                            </div>
+                            <p id="result-tl" class="text-slate-400 text-base sm:text-lg leading-relaxed whitespace-pre-wrap">ここにタガログ語の翻訳結果が表示されます。</p>
+                        </div>
+                    </div>
+                    <div id="note-box-tl" class="hidden bg-slate-50 px-4 py-2 border-t border-slate-100 text-xs text-slate-500">
+                        <span class="font-semibold text-slate-600">💡</span> <span id="note-tl"></span>
+                    </div>
+                </div>
+
+                <!-- 3. ポルトガル語カード -->
+                <div id="card-pt" class="lang-card bg-white rounded-2xl shadow-sm border border-slate-200/90 flex flex-col justify-between overflow-hidden">
+                    <div>
+                        <div class="bg-emerald-50/80 border-b border-emerald-100 px-4 py-2.5 flex items-center justify-between">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xl">🇧🇷</span>
+                                <div>
+                                    <h2 class="font-bold text-slate-800 text-sm leading-none">ポルトガル語</h2>
+                                    <p class="text-[10px] text-slate-500 font-medium mt-0.5">Português</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-1">
+                                <button onclick="openFullscreenCard('pt')" title="相手に見せる（拡大表示）" class="w-9 h-9 flex items-center justify-center text-slate-500 hover:text-emerald-600 active:bg-emerald-100 rounded-xl transition">
+                                    <i class="fa-solid fa-expand text-sm"></i>
+                                </button>
+                                <button onclick="speakText('pt')" title="音声を読み上げ" class="w-9 h-9 flex items-center justify-center text-slate-500 hover:text-emerald-600 active:bg-emerald-100 rounded-xl transition">
+                                    <i class="fa-solid fa-volume-high text-sm"></i>
+                                </button>
+                                <button onclick="copyText('pt')" title="コピー" class="w-9 h-9 flex items-center justify-center text-slate-500 hover:text-emerald-600 active:bg-emerald-100 rounded-xl transition">
+                                    <i class="fa-regular fa-copy text-sm"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="p-4 min-h-[100px] sm:min-h-[130px] relative">
+                            <div id="loading-pt" class="hidden absolute inset-0 bg-white/85 backdrop-blur-[1px] flex items-center justify-center">
+                                <div class="animate-spin rounded-full h-6 w-6 border-b-2 border-emerald-600"></div>
+                            </div>
+                            <p id="result-pt" class="text-slate-400 text-base sm:text-lg leading-relaxed whitespace-pre-wrap">ここにポルトガル語の翻訳結果が表示されます。</p>
+                        </div>
+                    </div>
+                    <div id="note-box-pt" class="hidden bg-slate-50 px-4 py-2 border-t border-slate-100 text-xs text-slate-500">
+                        <span class="font-semibold text-slate-600">💡</span> <span id="note-pt"></span>
+                    </div>
+                </div>
+
+            </section>
+
+            <!-- 一括コピー＆共有ボタン -->
+            <section class="flex items-center gap-2.5 pt-1">
+                <button id="copy-all-btn" type="button" class="flex-1 py-3 px-4 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs sm:text-sm font-bold shadow-xs transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-clipboard-list text-indigo-500"></i>
+                    <span>3言語まとめてコピー</span>
+                </button>
+                <button id="share-all-btn" type="button" class="py-3 px-4 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs sm:text-sm font-bold shadow-xs transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-share-nodes text-indigo-500"></i>
+                    <span>LINE等で送る</span>
+                </button>
+            </section>
+        </div>
+
+        <!-- ビュー2: 履歴画面 -->
+        <div id="view-history" class="hidden space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-clock-rotate-left text-indigo-500"></i>
+                    <span>翻訳履歴</span>
+                </h2>
+                <button id="clear-history-btn" type="button" class="text-xs text-rose-500 hover:text-rose-600 font-medium px-2.5 py-1.5 bg-rose-50 rounded-lg transition">
+                    すべて削除
+                </button>
+            </div>
+            <div id="history-empty" class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-400">
+                <i class="fa-regular fa-folder-open text-3xl mb-2 block"></i>
+                <p class="text-sm">まだ翻訳履歴がありません</p>
+            </div>
+            <div id="history-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+        </div>
+
+    </main>
+
+    <!-- フルスクリーン拡大モーダル -->
+    <div id="fullscreen-modal" class="hidden fixed inset-0 z-50 bg-slate-900 text-white flex flex-col justify-between p-6 safe-top safe-bottom">
+        <div class="flex items-center justify-between">
+            <div id="fs-lang-badge" class="flex items-center gap-2 bg-white/10 px-3.5 py-1.5 rounded-full text-sm font-bold"></div>
+            <button onclick="closeFullscreenCard()" class="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition">
+                <i class="fa-solid fa-xmark text-xl"></i>
+            </button>
+        </div>
+
+        <div class="my-auto py-6 text-center">
+            <p id="fs-text" class="text-3xl sm:text-5xl font-bold leading-snug tracking-tight break-words"></p>
+            <p id="fs-ja-sub" class="mt-6 text-sm sm:text-base text-slate-400"></p>
+        </div>
+
+        <div class="flex items-center justify-center gap-4 pb-2">
+            <button id="fs-speak-btn" class="flex-1 max-w-xs py-4 bg-indigo-600 hover:bg-indigo-500 active:scale-95 rounded-2xl font-bold text-base flex items-center justify-center gap-2.5 shadow-lg transition">
+                <i class="fa-solid fa-volume-high text-xl"></i>
+                <span>音声を再生する</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- スマホアプリ風ボトムナビゲーションバー -->
+    <nav class="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 z-30 safe-bottom">
+        <div class="max-w-md mx-auto flex items-center justify-around h-16">
+            <button id="nav-translate" onclick="switchTab('translate')" class="flex-1 h-full flex flex-col items-center justify-center gap-1 text-indigo-600 font-bold transition">
+                <i class="fa-solid fa-language text-xl"></i>
+                <span class="text-[11px]">翻訳する</span>
+            </button>
+            <button id="nav-history" onclick="switchTab('history')" class="flex-1 h-full flex flex-col items-center justify-center gap-1 text-slate-400 hover:text-slate-600 font-medium transition relative">
+                <i class="fa-solid fa-clock-rotate-left text-lg"></i>
+                <span class="text-[11px]">履歴</span>
+                <span id="history-badge" class="hidden absolute top-2.5 right-1/3 w-2 h-2 rounded-full bg-indigo-500"></span>
+            </button>
+        </div>
+    </nav>
+
+    <textarea id="clipboard-helper" class="sr-only" aria-hidden="true"></textarea>
+
+    <script>
+        // 実行環境で補完されるデフォルトキー（外部ネイティブアプリ実行時は設定画面から保存したキーを使用）
+        const defaultApiKey = "";
+
+        function getActiveApiKey() {
+            const savedKey = localStorage.getItem('gemini_user_api_key');
+            return savedKey ? savedKey.trim() : defaultApiKey;
+        }
+
+        // DOM要素の取得
+        const sourceTextEl = document.getElementById('source-text');
+        const charCountEl = document.getElementById('char-count');
+        const translateBtn = document.getElementById('translate-btn');
+        const clearBtn = document.getElementById('clear-btn');
+        const pasteBtn = document.getElementById('paste-btn');
+        const micBtn = document.getElementById('mic-btn');
+        const toneSelect = document.getElementById('tone-select');
+        const copyAllBtn = document.getElementById('copy-all-btn');
+        const shareAllBtn = document.getElementById('share-all-btn');
+        const historyList = document.getElementById('history-list');
+        const historyEmpty = document.getElementById('history-empty');
+        const historyBadge = document.getElementById('history-badge');
+        const clearHistoryBtn = document.getElementById('clear-history-btn');
+
+        let currentTranslations = { ja: '', en: '', tl: '', pt: '' };
+        let isTranslated = false;
+        let translationHistory = [];
+
+        window.addEventListener('DOMContentLoaded', () => {
+            setupPWAManifest();
+            loadHistory();
+            setupSpeechRecognition();
+            checkApiKeyStatus();
+        });
+
+        function checkApiKeyStatus() {
+            const savedKey = localStorage.getItem('gemini_user_api_key');
+            const input = document.getElementById('api-key-input');
+            if (savedKey) {
+                input.value = savedKey;
+            }
+        }
+
+        function toggleSettingsModal(show) {
+            const modal = document.getElementById('settings-modal');
+            if (show) {
+                checkApiKeyStatus();
+                modal.classList.remove('hidden');
+            } else {
+                modal.classList.add('hidden');
+            }
+        }
+
+        function saveApiKey() {
+            const val = document.getElementById('api-key-input').value.trim();
+            if (!val) {
+                showToast('APIキーを入力してください', 'warning');
+                return;
+            }
+            localStorage.setItem('gemini_user_api_key', val);
+            toggleSettingsModal(false);
+            showToast('APIキーを保存しました', 'success');
+        }
+
+        function clearApiKey() {
+            localStorage.removeItem('gemini_user_api_key');
+            document.getElementById('api-key-input').value = '';
+            showToast('保存されたAPIキーを削除しました', 'info');
+        }
+
+        function setupPWAManifest() {
+            const manifest = {
+                name: "3言語一括翻訳 (英・タガログ・葡)",
+                short_name: "3言語翻訳",
+                start_url: ".",
+                display: "standalone",
+                background_color: "#f1f5f9",
+                theme_color: "#4f46e5",
+                icons: [
+                    {
+                        src: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%234f46e5'/><text x='50' y='66' font-size='52' text-anchor='middle' fill='white'>🌐</text></svg>",
+                        sizes: "192x192",
+                        type: "image/svg+xml"
+                    }
+                ]
+            };
+            const stringManifest = JSON.stringify(manifest);
+            const blob = new Blob([stringManifest], { type: 'application/json' });
+            const manifestURL = URL.createObjectURL(blob);
+            document.getElementById('manifest-link').setAttribute('href', manifestURL);
+        }
+
+        function switchTab(tab) {
+            const viewTranslate = document.getElementById('view-translate');
+            const viewHistory = document.getElementById('view-history');
+            const navTranslate = document.getElementById('nav-translate');
+            const navHistory = document.getElementById('nav-history');
+
+            if (tab === 'translate') {
+                viewTranslate.classList.remove('hidden');
+                viewHistory.classList.add('hidden');
+                navTranslate.classList.replace('text-slate-400', 'text-indigo-600');
+                navTranslate.classList.replace('font-medium', 'font-bold');
+                navHistory.classList.replace('text-indigo-600', 'text-slate-400');
+                navHistory.classList.replace('font-bold', 'font-medium');
+            } else {
+                viewTranslate.classList.add('hidden');
+                viewHistory.classList.remove('hidden');
+                navHistory.classList.replace('text-slate-400', 'text-indigo-600');
+                navHistory.classList.replace('font-medium', 'font-bold');
+                navTranslate.classList.replace('text-indigo-600', 'text-slate-400');
+                navTranslate.classList.replace('font-bold', 'font-medium');
+                historyBadge.classList.add('hidden');
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function filterLanguage(lang) {
+            const tabs = ['all', 'en', 'tl', 'pt'];
+            tabs.forEach(t => {
+                const btn = document.getElementById(`tab-lang-${t}`);
+                if (t === lang) {
+                    btn.className = 'flex-1 py-1.5 text-xs font-bold rounded-lg bg-white text-indigo-600 shadow-xs transition';
+                } else {
+                    btn.className = 'flex-1 py-1.5 text-xs font-medium rounded-lg text-slate-600 transition';
+                }
+            });
+
+            ['en', 'tl', 'pt'].forEach(l => {
+                const card = document.getElementById(`card-${l}`);
+                if (lang === 'all' || lang === l) {
+                    card.classList.remove('hidden');
+                } else {
+                    card.classList.add('hidden');
+                }
+            });
+        }
+
+        function openFullscreenCard(lang) {
+            if (!isTranslated || !currentTranslations[lang]) {
+                showToast('先に日本語を翻訳してください', 'warning');
+                return;
+            }
+            const meta = {
+                en: { flag: '🇺🇸', name: '英語 / English' },
+                tl: { flag: '🇵🇭', name: 'タガログ語 / Tagalog' },
+                pt: { flag: '🇧🇷', name: 'ポルトガル語 / Português' }
+            }[lang];
+
+            document.getElementById('fs-lang-badge').innerHTML = `<span>${meta.flag}</span><span>${meta.name}</span>`;
+            document.getElementById('fs-text').textContent = currentTranslations[lang];
+            document.getElementById('fs-ja-sub').textContent = `🇯🇵 ${currentTranslations.ja}`;
+            
+            const speakBtn = document.getElementById('fs-speak-btn');
+            speakBtn.onclick = () => speakText(lang);
+
+            document.getElementById('fullscreen-modal').classList.remove('hidden');
+        }
+
+        function closeFullscreenCard() {
+            document.getElementById('fullscreen-modal').classList.add('hidden');
+            window.speechSynthesis.cancel();
+        }
+
+        sourceTextEl.addEventListener('input', () => {
+            const len = sourceTextEl.value.length;
+            charCountEl.textContent = `${len}文字`;
+        });
+
+        sourceTextEl.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                e.preventDefault();
+                handleTranslate();
+            }
+        });
+
+        translateBtn.addEventListener('click', handleTranslate);
+
+        clearBtn.addEventListener('click', () => {
+            sourceTextEl.value = '';
+            charCountEl.textContent = '0文字';
+            sourceTextEl.focus();
+        });
+
+        pasteBtn.addEventListener('click', async () => {
+            try {
+                if (navigator.clipboard && navigator.clipboard.readText) {
+                    const text = await navigator.clipboard.readText();
+                    if (text) {
+                        sourceTextEl.value = text;
+                        charCountEl.textContent = `${text.length}文字`;
+                        showToast('テキストを貼り付けました', 'success');
+                        return;
+                    }
+                }
+                sourceTextEl.focus();
+                showToast('入力欄を長押しして「ペースト」してください', 'info');
+            } catch (err) {
+                sourceTextEl.focus();
+                showToast('入力欄を長押しして「ペースト」してください', 'info');
+            }
+        });
+
+        document.querySelectorAll('.sample-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                sourceTextEl.value = btn.textContent.trim();
+                charCountEl.textContent = `${sourceTextEl.value.length}文字`;
+                handleTranslate();
+            });
+        });
+
+        copyAllBtn.addEventListener('click', () => {
+            if (!isTranslated) {
+                showToast('先に日本語を翻訳してください', 'warning');
+                return;
+            }
+            const combinedText = `【日本語】\n${currentTranslations.ja}\n\n🇺🇸【英語】\n${currentTranslations.en}\n\n🇵🇭【タガログ語】\n${currentTranslations.tl}\n\n🇧🇷【ポルトガル語】\n${currentTranslations.pt}`;
+            copyToClipboard(combinedText, '3言語すべてをコピーしました！');
+        });
+
+        shareAllBtn.addEventListener('click', async () => {
+            if (!isTranslated) {
+                showToast('先に日本語を翻訳してください', 'warning');
+                return;
+            }
+            const combinedText = `🇯🇵 ${currentTranslations.ja}\n\n🇺🇸 ${currentTranslations.en}\n\n🇵🇭 ${currentTranslations.tl}\n\n🇧🇷 ${currentTranslations.pt}`;
+            
+            if (navigator.share) {
+                try {
+                    await navigator.share({
+                        title: '3言語翻訳結果',
+                        text: combinedText
+                    });
+                } catch (err) {}
+            } else {
+                copyToClipboard(combinedText, '共有用のテキストをコピーしました！');
+            }
+        });
+
+        clearHistoryBtn.addEventListener('click', () => {
+            translationHistory = [];
+            localStorage.removeItem('multilingual_history');
+            renderHistory();
+            showToast('履歴を削除しました', 'info');
+        });
+
+        async function handleTranslate() {
+            const text = sourceTextEl.value.trim();
+            if (!text) {
+                showToast('翻訳する日本語を入力してください', 'warning');
+                sourceTextEl.focus();
+                return;
+            }
+
+            sourceTextEl.blur();
+
+            const activeKey = getActiveApiKey();
+            const endpointUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${activeKey}`;
+
+            const tone = toneSelect.value;
+            const toneInstruction = {
+                'natural': '自然で一般的な表現',
+                'polite': '丁寧で礼儀正しいビジネス・フォーマルな表現（タガログ語ではpo/opoを適切に使用）',
+                'casual': '親しい友人や家族と話すようなカジュアルな日常会話の表現'
+            }[tone];
+
+            setLoading(true);
+
+            const prompt = `以下の日本語のテキストを、英語（English）、タガログ語（Tagalog）、ポルトガル語（Português - ブラジルポルトガル語基準）の3言語に翻訳してください。
+トーン・ニュアンスの指定: ${toneInstruction}
+
+また、それぞれの言語について、発音のコツや文化的ニュアンスなどの簡単なワンポイント解説（日本語で30文字以内）も添えてください。
+
+翻訳対象の日本語:
+"""
+${text}
+"""`;
+
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            english: {
+                                type: "OBJECT",
+                                properties: {
+                                    translation: { type: "STRING" },
+                                    note: { type: "STRING" }
+                                },
+                                required: ["translation", "note"]
+                            },
+                            tagalog: {
+                                type: "OBJECT",
+                                properties: {
+                                    translation: { type: "STRING" },
+                                    note: { type: "STRING" }
+                                },
+                                required: ["translation", "note"]
+                            },
+                            portuguese: {
+                                type: "OBJECT",
+                                properties: {
+                                    translation: { type: "STRING" },
+                                    note: { type: "STRING" }
+                                },
+                                required: ["translation", "note"]
+                            }
+                        },
+                        required: ["english", "tagalog", "portuguese"]
+                    }
+                }
+            };
+
+            try {
+                const result = await fetchWithRetry(endpointUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const jsonText = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!jsonText) throw new Error('翻訳データの取得に失敗しました');
+
+                const data = JSON.parse(jsonText);
+
+                updateResultUI('en', data.english.translation, data.english.note);
+                updateResultUI('tl', data.tagalog.translation, data.tagalog.note);
+                updateResultUI('pt', data.portuguese.translation, data.portuguese.note);
+
+                currentTranslations = {
+                    ja: text,
+                    en: data.english.translation,
+                    tl: data.tagalog.translation,
+                    pt: data.portuguese.translation
+                };
+                isTranslated = true;
+
+                addToHistory(currentTranslations);
+
+            } catch (error) {
+                console.error(error);
+                if (!activeKey) {
+                    showToast('右上の⚙️設定からGemini APIキーを入力してください', 'warning');
+                    toggleSettingsModal(true);
+                } else {
+                    showToast('翻訳エラーが発生しました。APIキーや通信状況を確認してください。', 'error');
+                }
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        async function fetchWithRetry(url, options, maxRetries = 3) {
+            let delay = 1000;
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                    return await response.json();
+                } catch (err) {
+                    if (i === maxRetries - 1) throw err;
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        function updateResultUI(lang, translation, note) {
+            const resultEl = document.getElementById(`result-${lang}`);
+            const noteBoxEl = document.getElementById(`note-box-${lang}`);
+            const noteEl = document.getElementById(`note-${lang}`);
+
+            resultEl.textContent = translation;
+            resultEl.classList.remove('text-slate-400');
+            resultEl.classList.add('text-slate-800', 'font-medium');
+            
+            if (note) {
+                noteEl.textContent = note;
+                noteBoxEl.classList.remove('hidden');
+            } else {
+                noteBoxEl.classList.add('hidden');
+            }
+        }
+
+        function setLoading(isLoading) {
+            translateBtn.disabled = isLoading;
+            if (isLoading) {
+                translateBtn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i><span>翻訳中...</span>`;
+                ['en', 'tl', 'pt'].forEach(lang => {
+                    document.getElementById(`loading-${lang}`).classList.remove('hidden');
+                });
+            } else {
+                translateBtn.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles"></i><span>3言語に一括翻訳</span>`;
+                ['en', 'tl', 'pt'].forEach(lang => {
+                    document.getElementById(`loading-${lang}`).classList.add('hidden');
+                });
+            }
+        }
+
+        function copyText(lang) {
+            if (!isTranslated || !currentTranslations[lang]) {
+                showToast('コピーする翻訳結果がありません', 'warning');
+                return;
+            }
+            const langNames = { en: '英語', tl: 'タガログ語', pt: 'ポルトガル語' };
+            copyToClipboard(currentTranslations[lang], `${langNames[lang]}をコピーしました`);
+        }
+
+        function copyToClipboard(text, successMessage) {
+            const helper = document.getElementById('clipboard-helper');
+            helper.value = text;
+            helper.select();
+            helper.setSelectionRange(0, 99999);
+            try {
+                document.execCommand('copy');
+                showToast(successMessage, 'success');
+            } catch (err) {
+                showToast('コピーに失敗しました', 'error');
+            }
+        }
+
+        function speakText(lang) {
+            if (!isTranslated || !currentTranslations[lang]) {
+                showToast('読み上げるテキストがありません', 'warning');
+                return;
+            }
+
+            if (!('speechSynthesis' in window)) {
+                showToast('お使いの端末は音声読み上げに対応していません', 'error');
+                return;
+            }
+
+            window.speechSynthesis.cancel();
+
+            const utterance = new SpeechSynthesisUtterance(currentTranslations[lang]);
+            const langMap = {
+                'en': 'en-US',
+                'tl': 'fil-PH',
+                'pt': 'pt-BR'
+            };
+            utterance.lang = langMap[lang];
+            utterance.rate = 0.95;
+
+            utterance.onerror = () => {
+                if (lang === 'tl') {
+                    showToast('端末にタガログ語音声がないため標準音声で再生します', 'info');
+                }
+            };
+
+            window.speechSynthesis.speak(utterance);
+        }
+
+        function setupSpeechRecognition() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) {
+                micBtn.style.display = 'none';
+                return;
+            }
+
+            const recognition = new SpeechRecognition();
+            recognition.lang = 'ja-JP';
+            recognition.interimResults = false;
+            let isRecording = false;
+
+            micBtn.addEventListener('click', () => {
+                if (isRecording) {
+                    recognition.stop();
+                } else {
+                    try {
+                        recognition.start();
+                    } catch (e) {
+                        console.error(e);
+                    }
+                }
+            });
+
+            recognition.onstart = () => {
+                isRecording = true;
+                micBtn.classList.remove('bg-slate-100', 'text-slate-700');
+                micBtn.classList.add('bg-rose-600', 'text-white', 'mic-recording');
+                micBtn.innerHTML = `<i class="fa-solid fa-stop text-lg"></i>`;
+                showToast('日本語でお話しください...', 'info');
+            };
+
+            recognition.onresult = (event) => {
+                const transcript = event.results[0][0].transcript;
+                sourceTextEl.value = sourceTextEl.value ? `${sourceTextEl.value} ${transcript}` : transcript;
+                charCountEl.textContent = `${sourceTextEl.value.length}文字`;
+                handleTranslate();
+            };
+
+            recognition.onerror = (event) => {
+                if (event.error !== 'aborted') {
+                    showToast('音声認識エラー: ' + event.error, 'error');
+                }
+            };
+
+            recognition.onend = () => {
+                isRecording = false;
+                micBtn.classList.remove('bg-rose-600', 'text-white', 'mic-recording');
+                micBtn.classList.add('bg-slate-100', 'text-slate-700');
+                micBtn.innerHTML = `<i class="fa-solid fa-microphone text-lg"></i>`;
+            };
+        }
+
+        function loadHistory() {
+            try {
+                const saved = localStorage.getItem('multilingual_history');
+                if (saved) {
+                    translationHistory = JSON.parse(saved);
+                    renderHistory();
+                }
+            } catch (e) {}
+        }
+
+        function addToHistory(item) {
+            if (translationHistory.length > 0 && translationHistory[0].ja === item.ja) {
+                return;
+            }
+            translationHistory.unshift({
+                ...item,
+                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            });
+            if (translationHistory.length > 15) {
+                translationHistory.pop();
+            }
+            try {
+                localStorage.setItem('multilingual_history', JSON.stringify(translationHistory));
+            } catch (e) {}
+            renderHistory();
+            historyBadge.classList.remove('hidden');
+        }
+
+        function renderHistory() {
+            if (translationHistory.length === 0) {
+                historyEmpty.classList.remove('hidden');
+                historyList.innerHTML = '';
+                historyBadge.classList.add('hidden');
+                return;
+            }
+
+            historyEmpty.classList.add('hidden');
+            historyList.innerHTML = '';
+
+            translationHistory.forEach((item) => {
+                const card = document.createElement('div');
+                card.className = 'bg-white p-4 rounded-2xl border border-slate-200 active:border-indigo-400 cursor-pointer transition shadow-xs flex flex-col gap-2';
+                card.innerHTML = `
+                    <div class="flex justify-between items-start gap-2">
+                        <p class="text-sm font-bold text-slate-800 line-clamp-2">🇯🇵 ${escapeHTML(item.ja)}</p>
+                        <span class="text-[10px] text-slate-400 shrink-0 bg-slate-100 px-2 py-0.5 rounded-full">${item.timestamp}</span>
+                    </div>
+                    <div class="text-xs text-slate-600 space-y-1 border-t border-slate-100 pt-2">
+                        <p class="line-clamp-1">🇺🇸 ${escapeHTML(item.en)}</p>
+                        <p class="line-clamp-1">🇵🇭 ${escapeHTML(item.tl)}</p>
+                        <p class="line-clamp-1">🇧🇷 ${escapeHTML(item.pt)}</p>
+                    </div>
+                `;
+                card.addEventListener('click', () => {
+                    sourceTextEl.value = item.ja;
+                    charCountEl.textContent = `${item.ja.length}文字`;
+                    updateResultUI('en', item.en, '');
+                    updateResultUI('tl', item.tl, '');
+                    updateResultUI('pt', item.pt, '');
+                    currentTranslations = { ...item };
+                    isTranslated = true;
+                    switchTab('translate');
+                    showToast('履歴から復元しました', 'info');
+                });
+                historyList.appendChild(card);
+            });
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const colors = {
+                success: 'bg-slate-800 text-white border-emerald-500',
+                error: 'bg-rose-600 text-white border-rose-800',
+                warning: 'bg-amber-600 text-white border-amber-800',
+                info: 'bg-slate-800 text-white border-indigo-500'
+            };
+            const icons = {
+                success: 'fa-circle-check text-emerald-400',
+                error: 'fa-circle-exclamation text-white',
+                warning: 'fa-triangle-exclamation text-amber-200',
+                info: 'fa-circle-info text-indigo-400'
+            };
+
+            toast.className = `${colors[type]} border-l-4 px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2 transform transition-all duration-300 translate-y-2 opacity-0 pointer-events-auto`;
+            toast.innerHTML = `<i class="fa-solid ${icons[type]}"></i><span>${escapeHTML(message)}</span>`;
+            
+            container.appendChild(toast);
+            
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 2500);
+        }
+
+        function escapeHTML(str) {
+            return str.replace(/[&<>'"]/g, tag => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                "'": '&#39;',
+                '"': '&quot;'
+            }[tag]));
+        }
+    </script>
+</body>
+</html>
